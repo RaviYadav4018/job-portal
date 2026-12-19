@@ -173,7 +173,17 @@ views.login = () => {
   $('#app').innerHTML = `<div class="card narrow">${flashHtml()}<h2>Login</h2>
     <label>Email</label><input id="email" type="email">
     <label>Password</label><input id="password" type="password">
-    <p><button id="go">Login</button></p></div>`;
+    <p><button id="go">Login</button></p><div id="demoBox"></div></div>`;
+  // If demo accounts exist, offer one-click demo logins (handy for anyone just looking around)
+  api('/demo').then((d) => {
+    if (!d.enabled || !$('#demoBox')) return;
+    $('#demoBox').innerHTML = `<hr style="border:0;border-top:1px solid var(--line);margin:8px 0 12px">
+      <p class="meta" style="margin:0 0 8px">Just exploring? Log in with a demo account:</p>
+      <div class="actions" style="margin:0"><button class="ghost" id="demoRec">Demo recruiter</button><button class="ghost" id="demoApp">Demo student</button></div>`;
+    const fill = (a) => { $('#email').value = a.email; $('#password').value = a.password; $('#go').click(); };
+    $('#demoRec').onclick = () => fill(d.recruiter);
+    $('#demoApp').onclick = () => fill(d.applicant);
+  }).catch(() => {});
   $('#go').onclick = async () => {
     try {
       setSession(await api('/auth/login', { method: 'POST', body: { email: $('#email').value, password: $('#password').value } }));

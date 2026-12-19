@@ -8,6 +8,7 @@ const path = require('path');
 const db = require('./db');
 const { FIELDS, FIELD_KEYS, cleanValue } = require('./lib/fields');
 const { extractFromResume } = require('./lib/resume');
+const { seedDemoIfEmpty, DEMO } = require('./lib/seed');
 
 const app = express();
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
@@ -473,6 +474,18 @@ app.patch('/api/applications/:id', auth, requireRole('recruiter'), (req, res) =>
   res.json({ ok: true });
 });
 
+// ---------- demo accounts (shown on the login page when demo data exists) ----------
+
+app.get('/api/demo', (req, res) => {
+  const exists = db.prepare('SELECT 1 FROM users WHERE email = ?').get(DEMO.recruiter.email);
+  if (!exists) return res.json({ enabled: false });
+  res.json({
+    enabled: true,
+    recruiter: { email: DEMO.recruiter.email, password: DEMO.recruiter.password },
+    applicant: { email: DEMO.applicant.email, password: DEMO.applicant.password },
+  });
+});
+
 // ---------- errors ----------
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
@@ -485,6 +498,10 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
+  // On an empty database (e.g. after a free-hosting reset) create demo accounts + sample jobs.
+  if (process.env.SEED_DEMO !== 'false' && seedDemoIfEmpty({ db, uploadDir: UPLOAD_DIR })) {
+    console.log('Empty database: added demo accounts and sample jobs');
+  }
   app.listen(PORT, () => console.log(`Job portal running on http://localhost:${PORT}`));
 }
 

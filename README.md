@@ -32,7 +32,7 @@ A full stack job portal where **recruiters** post jobs and review applicants, an
 ## Run locally
 
 ```bash
-git clone https://github.com/RaviYadav4018/job-portal.git
+git clone https://github.com/<your-username>/job-portal.git
 cd job-portal
 npm install
 npm start
@@ -48,6 +48,18 @@ Optional environment variables:
 | `JWT_SECRET` | `dev-secret-change-me` | Secret used to sign tokens. **Set a strong value in production.** |
 | `DB_FILE` | `./jobportal.db` | SQLite database file |
 | `UPLOAD_DIR` | `./uploads` | Where resumes are stored |
+| `SEED_DEMO` | on | Set to `false` to disable demo accounts and sample jobs |
+
+## Demo data
+
+When the database is empty (first run, or after a free-hosting reset) the app creates two demo accounts and six clearly-labelled sample jobs, so the site never looks empty. The login page shows one-click demo buttons.
+
+| Role | Email | Password |
+|---|---|---|
+| Recruiter | `demo.recruiter@example.com` | `demo1234` |
+| Applicant | `demo.student@example.com` | `demo1234` |
+
+Set `SEED_DEMO=false` to turn this off.
 
 ## Run tests
 
@@ -99,7 +111,7 @@ test.js          End-to-end API tests
 
 ## Deployment note
 
-On free hosting tiers the disk is usually temporary, so the SQLite database and uploaded resumes can reset when the server restarts. For permanent storage use a persistent disk (or move to a hosted database and object storage).
+On free hosting tiers (for example Render) the disk is temporary: the SQLite database and uploaded resumes are lost when the service restarts, redeploys or wakes from sleep. Demo data is re-created automatically, but jobs posted by users are not kept. For permanent storage use a persistent disk or move to a hosted database.
 
 ## Future improvements
 
