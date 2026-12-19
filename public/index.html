@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Portal</title>
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --text:#1c2230; --muted:#667085; --brand:#3b5bdb; --line:#e4e7ec; --ok:#12805c; --bad:#c92a2a; --warn:#b54708; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; color:var(--brand); cursor:pointer; }
+  nav { display:flex; gap:8px; margin-left:auto; align-items:center; flex-wrap:wrap; }
+  main { max-width:860px; margin:20px auto; padding:0 16px 40px; }
+  button { background:var(--brand); color:#fff; border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.ghost { background:transparent; color:var(--brand); border:1px solid var(--brand); }
+  button.danger { background:var(--bad); }
+  button.danger-o { background:transparent; color:var(--bad); border:1px solid var(--bad); }
+  input, select, textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  textarea { min-height:90px; resize:vertical; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  .chk { display:flex; align-items:center; gap:8px; margin:6px 0; color:var(--text); font-size:14px; }
+  .chk input { width:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > * { flex:1; min-width:150px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } }
+  .meta { color:var(--muted); font-size:14px; margin:4px 0 8px; }
+  .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:#edf2ff; color:var(--brand); margin-right:6px; }
+  .tag.shortlisted { background:#e6f6ef; color:var(--ok); }
+  .tag.rejected { background:#fdeaea; color:var(--bad); }
+  .tag.withdrawn { background:#f2f4f7; color:var(--muted); }
+  .msg { padding:10px 12px; border-radius:6px; margin-bottom:12px; font-size:14px; }
+  .msg.err { background:#fdeaea; color:var(--bad); }
+  .msg.ok { background:#e6f6ef; color:var(--ok); }
+  .msg.warn { background:#fff4e5; color:var(--warn); }
+  .narrow { max-width:420px; margin:0 auto; }
+  .pager { display:flex; gap:8px; justify-content:center; align-items:center; margin-top:12px; }
+  h2 { margin:0 0 12px; font-size:20px; }
+  h3 { margin:0 0 6px; font-size:16px; }
+  pre { white-space:pre-wrap; font-family:inherit; margin:0; }
+  dl { margin:8px 0; display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; font-size:14px; }
+  dt { color:var(--muted); } dd { margin:0; word-break:break-word; }
+  details { margin:8px 0; } summary { cursor:pointer; color:var(--brand); font-size:14px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .qrow { align-items:center; margin-bottom:6px; } .qrow .chk { flex:0 0 auto; min-width:0; margin:0; }
+  .qrow button { flex:0 0 auto; min-width:0; }
+  a { color:var(--brand); }
+  .profile-head { display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  .avatar { width:96px; height:96px; border-radius:50%; background:#edf2ff; color:var(--brand); display:flex; align-items:center; justify-content:center; font-size:34px; font-weight:600; overflow:hidden; flex:0 0 auto; }
+  .avatar img { width:100%; height:100%; object-fit:cover; }
+  #popup { position:fixed; inset:0; background:rgba(16,24,40,.45); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px; }
+  .popup-box { background:#fff; border-radius:12px; padding:24px 28px; text-align:center; max-width:340px; width:100%; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  .popup-box p { margin:12px 0 16px; font-size:16px; }
+  .popup-icon { width:48px; height:48px; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:26px; color:#fff; }
+  .popup-icon.good { background:var(--ok); } .popup-icon.bad { background:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1 onclick="go('jobs')">Job Portal</h1>
+  <nav id="nav"></nav>
+</header>
+<main id="app"></main>
+
+<script>
+// ---------- tiny state + API layer ----------
+const state = { token: localStorage.getItem('token'), user: JSON.parse(localStorage.getItem('user') || 'null'), flash: null, fields: null };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const authHeader = () => (state.token ? { Authorization: 'Bearer ' + state.token } : {});
+
+async function request(path, init) {
+  const res = await fetch('/api' + path, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+const api = (path, opts = {}) =>
+  request(path, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+const uploadFile = async (path, file) => {
+  const fd = new FormData();
+  fd.append('resume', file);
+  try {
+    return await request(path, { method: 'POST', headers: authHeader(), body: fd, signal: AbortSignal.timeout(30000) });
+  } catch (e) {
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new Error('The upload took too long. Please try again.');
+    throw e;
+  }
+};
+
+async function ensureFields() {
+  if (!state.fields) state.fields = (await api('/fields')).fields;
+  return state.fields;
+}
+const fieldLabel = (key) => (state.fields.find((f) => f.key === key) || {}).label || key;
+
+function flash(type, text) { state.flash = { type, text }; }
+function flashHtml() {
+  if (!state.flash) return '';
+  const f = state.flash; state.flash = null;
+  return `<div class="msg ${f.type}">${esc(f.text)}</div>`;
+}
+function setSession(data) {
+  state.token = data.token; state.user = data.user;
+  localStorage.setItem('token', data.token); localStorage.setItem('user', JSON.stringify(data.user));
+}
+function logout() {
+  state.token = null; state.user = null; localStorage.removeItem('token'); localStorage.removeItem('user');
+  go('jobs');
+}
+
+// Opens a resume PDF. It needs the login token, so fetch it and show it as a blob.
+async function viewResume(path) {
+  const w = window.open('', '_blank');
+  try {
+    const res = await fetch('/api' + path, { headers: authHeader() });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not open resume');
+    w.location = URL.createObjectURL(await res.blob());
+  } catch (e) { if (w) w.close(); alert(e.message); }
+}
+
+// Shows a submitted value; web links become clickable (http/https only)
+const fmtVal = (v) => /^https?:\/\/\S+$/.test(v)
+  ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(v) || '<span class="meta">—</span>';
+const detailsList = (answers) => answers.length
+  ? `<dl>${answers.map((a) => `<dt>${esc(a.label)}</dt><dd>${fmtVal(a.value)}</dd>`).join('')}</dl>` : '';
+
+// Centered popup. Closes with OK, a click outside, or Esc.
+function showPopup(text, isError = false) {
+  const old = $('#popup'); if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'popup';
+  el.innerHTML = `<div class="popup-box"><div class="popup-icon ${isError ? 'bad' : 'good'}">${isError ? '!' : '✓'}</div>
+    <p>${esc(text)}</p><button id="popupOk">OK</button></div>`;
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => e.key === 'Escape' && close();
+  el.onclick = (e) => { if (e.target === el) close(); };
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(el);
+  $('#popupOk').onclick = close; $('#popupOk').focus();
+}
+
+// ---------- router ----------
+const views = {};
+async function go(view, arg) {
+  renderNav();
+  window.scrollTo(0, 0);
+  try { await views[view](arg); }
+  catch (e) { $('#app').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+function renderNav() {
+  const u = state.user;
+  $('#nav').innerHTML = !u
+    ? `<button class="ghost" onclick="go('jobs')">Jobs</button><button class="ghost" onclick="go('login')">Login</button><button onclick="go('register')">Sign up</button>`
+    : `<span class="meta" style="margin:0">Hi, ${esc(u.name)} (${u.role})</span>
+       <button class="ghost" onclick="go('jobs')">Jobs</button>` +
+      (u.role === 'recruiter'
+        ? `<button class="ghost" onclick="go('dashboard')">My jobs</button><button class="ghost" onclick="go('post')">Post a job</button>`
+        : `<button class="ghost" onclick="go('profile')">My profile</button><button class="ghost" onclick="go('applied')">My applications</button>`) +
+      `<button onclick="logout()">Logout</button>`;
+}
+
+// ---------- auth views ----------
+views.login = () => {
+  $('#app').innerHTML = `<div class="card narrow">${flashHtml()}<h2>Login</h2>
+    <label>Email</label><input id="email" type="email">
+    <label>Password</label><input id="password" type="password">
+    <p><button id="go">Login</button></p></div>`;
+  $('#go').onclick = async () => {
+    try {
+      setSession(await api('/auth/login', { method: 'POST', body: { email: $('#email').value, password: $('#password').value } }));
+      go(state.user.role === 'recruiter' ? 'dashboard' : 'jobs');
+    } catch (e) { flash('err', e.message); views.login(); }
+  };
+};
+
+views.register = () => {
+  $('#app').innerHTML = `<div class="card narrow">${flashHtml()}<h2>Create account</h2>
+    <label>Name</label><input id="name">
+    <label>Email</label><input id="email" type="email">
+    <label>Password (min 6 chars)</label><input id="password" type="password">
+    <label>I am a</label><select id="role"><option value="applicant">Job seeker (applicant)</option><option value="recruiter">Recruiter</option></select>
+    <p><button id="go">Sign up</button></p></div>`;
+  $('#go').onclick = async () => {
+    try {
+      setSession(await api('/auth/register', { method: 'POST', body: { name: $('#name').value, email: $('#email').value, password: $('#password').value, role: $('#role').value } }));
+      if (state.user.role === 'applicant') flash('ok', 'Welcome! Upload your resume here and we will auto-fill your profile.');
+      go(state.user.role === 'recruiter' ? 'dashboard' : 'profile');
+    } catch (e) { flash('err', e.message); views.register(); }
+  };
+};
+
+// ---------- applicant: profile + resume ----------
+function fieldInput(f, value, id) {
+  const v = esc(value || '');
+  if (f.type === 'textarea') return `<textarea id="${id}">${v}</textarea>`;
+  const type = f.type === 'tel' ? 'tel' : f.type === 'year' ? 'number' : 'text';
+  const extra = f.type === 'year' ? ' min="1970" max="2100" placeholder="e.g. 2027"' : f.type === 'url' ? ' placeholder="https://"' : '';
+  return `<input id="${id}" type="${type}" value="${v}"${extra}>`;
+}
+
+const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const headInner = (p) => `<div class="avatar">${p.photo ? `<img src="${esc(p.photo)}" alt="Profile photo">` : esc(initials(p.name))}</div>
+  <div class="ph-info"><h2 style="margin:0">${esc(p.name)}</h2><div class="meta" style="margin:2px 0 8px">${esc(p.email)}</div>
+    <div class="actions" style="margin:0"><button class="ghost" id="photoBtn">${p.photo ? 'Change photo' : 'Add photo (optional)'}</button>
+    ${p.photo ? '<button class="danger-o" id="photoDel">Remove photo</button>' : ''}<input type="file" id="photoIn" accept="image/*" hidden></div></div>`;
+
+// Crop to a centered square and shrink to 256x256 JPEG so it stays tiny
+function resizePhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) return reject(new Error('Please choose an image file'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height), c = document.createElement('canvas');
+      c.width = c.height = 256;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => reject(new Error('Could not read this image'));
+    img.src = url;
+  });
+}
+
+function bindHead(profile) {
+  $('#photoBtn').onclick = () => $('#photoIn').click();
+  $('#photoIn').onchange = async (e) => {
+    if (!e.target.files[0]) return;
+    try {
+      const photo = await resizePhoto(e.target.files[0]);
+      await api('/profile/photo', { method: 'POST', body: { photo } });
+      profile.photo = photo; showPopup('Profile photo updated!');
+    } catch (err) { showPopup(err.message, true); }
+    $('#head').innerHTML = headInner(profile); bindHead(profile);
+  };
+  if ($('#photoDel')) $('#photoDel').onclick = async () => {
+    await api('/profile/photo', { method: 'DELETE' }); profile.photo = '';
+    $('#head').innerHTML = headInner(profile); bindHead(profile);
+  };
+}
+
+views.profile = async (edit) => {
+  const [{ profile }] = await Promise.all([api('/profile'), ensureFields()]);
+  // Saved details are shown read-only; the form opens only after clicking Edit (or when the profile is still empty)
+  const hasDetails = state.fields.some((f) => profile[f.key]);
+  const editing = edit === true || !hasDetails;
+  $('#app').innerHTML = `${flashHtml()}<div class="card profile-head" id="head">${headInner(profile)}</div>
+    ${editing ? `<div class="card"><h3>Basic details</h3>
+      <p class="meta">These pre-fill your job applications. You can always edit them before you apply.</p>
+      <div class="grid2">
+        <div><label>Full name</label><input id="p_name" value="${esc(profile.name)}"></div>
+        <div><label>Email (login)</label><input value="${esc(profile.email)}" disabled></div>
+        ${state.fields.map((f) => `<div style="${f.type === 'textarea' ? 'grid-column:1/-1' : ''}"><label>${esc(f.label)}</label>${fieldInput(f, profile[f.key], 'p_' + f.key)}</div>`).join('')}
+      </div>
+      <div class="actions"><button id="save">Save profile</button>${hasDetails ? '<button class="ghost" id="cancelEdit">Cancel</button>' : ''}</div></div>`
+    : `<div class="card"><h3>Basic details</h3>
+      <dl><dt>Full name</dt><dd>${esc(profile.name)}</dd><dt>Email (login)</dt><dd>${esc(profile.email)}</dd>
+        ${state.fields.map((f) => `<dt>${esc(f.label)}</dt><dd>${fmtVal(profile[f.key])}</dd>`).join('')}</dl>
+      <div class="actions"><button id="editBtn">✏️ Edit profile</button></div></div>`}
+    <div class="card"><h3>Resume (PDF, max 2 MB)</h3>
+      ${profile.resume_name
+        ? `<p style="margin:6px 0">📄 <b>${esc(profile.resume_name)}</b> <span class="meta">uploaded ${esc((profile.resume_uploaded_at || '').slice(0, 10))}</span></p>
+           <div class="actions"><button class="ghost" id="viewR">View</button><button class="danger-o" id="delR">Remove</button></div>`
+        : '<p class="meta">No resume uploaded yet.</p>'}
+      <label>${profile.resume_name ? 'Replace resume' : 'Upload resume'} — empty fields below are auto-filled from it</label>
+      <input type="file" id="rf" accept="application/pdf,.pdf">
+      <div id="rstatus" class="meta"></div>
+    </div>`;
+
+  bindHead(profile);
+  if ($('#viewR')) $('#viewR').onclick = () => viewResume('/profile/resume');
+  if ($('#delR')) $('#delR').onclick = async () => {
+    if (!confirm('Remove your resume?')) return;
+    await api('/profile/resume', { method: 'DELETE' }); flash('ok', 'Resume removed'); views.profile();
+  };
+  $('#rf').onchange = async (e) => {
+    if (!e.target.files[0]) return;
+    $('#rf').disabled = true; $('#rstatus').textContent = '⏳ Uploading and reading your resume… please wait.';
+    try {
+      const r = await uploadFile('/profile/resume', e.target.files[0]);
+      flash(r.filled.length ? 'ok' : 'warn',
+        r.filled.length
+          ? `Resume uploaded. Auto-filled: ${r.filled.map(fieldLabel).join(', ')}. Please check the details and edit if needed.`
+          : r.parsed ? 'Resume uploaded. Nothing new could be detected, please fill the details below.'
+                     : 'Resume uploaded, but we could not read its text. Please fill the details below.');
+    } catch (err) { flash('err', err.message); }
+    views.profile(true); // let the applicant review the auto-filled values
+  };
+  if ($('#editBtn')) $('#editBtn').onclick = () => views.profile(true);
+  if ($('#cancelEdit')) $('#cancelEdit').onclick = () => views.profile(false);
+  if ($('#save')) $('#save').onclick = async () => {
+    const body = { name: $('#p_name').value };
+    state.fields.forEach((f) => { body[f.key] = $('#p_' + f.key).value; });
+    try {
+      await api('/profile', { method: 'PUT', body });
+      if (state.user) { state.user.name = body.name.trim() || state.user.name; localStorage.setItem('user', JSON.stringify(state.user)); renderNav(); }
+      await views.profile(false);
+      showPopup('Profile saved successfully!');
+    } catch (err) { showPopup(err.message, true); } // keep the form so nothing typed is lost
+  };
+};
+
+// ---------- jobs ----------
+let filters = { q: '', location: '', type: '', page: 1 };
+const TYPES = ['Full-time', 'Part-time', 'Internship', 'Contract', 'Remote'];
+
+views.jobs = async () => {
+  const qs = new URLSearchParams({ q: filters.q, location: filters.location, type: filters.type, page: filters.page });
+  const data = await api('/jobs?' + qs);
+  $('#app').innerHTML = `${flashHtml()}
+    <div class="card"><div class="row">
+      <input id="q" placeholder="Search title, company, keywords" value="${esc(filters.q)}">
+      <input id="loc" placeholder="Location" value="${esc(filters.location)}">
+      <select id="type"><option value="">Any type</option>${TYPES.map((t) => `<option ${filters.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <button id="search" style="flex:0 0 auto">Search</button></div></div>
+    <p class="meta">${data.total} job(s) found</p>
+    ${data.jobs.map((j) => `<div class="card"><h2 style="font-size:18px;margin-bottom:4px">${esc(j.title)}</h2>
+      <div class="meta">${esc(j.company)} • ${esc(j.location)}</div>
+      <span class="tag">${esc(j.job_type)}</span>${j.salary ? `<span class="tag">${esc(j.salary)}</span>` : ''}
+      <p style="margin:10px 0">${esc(j.description.slice(0, 160))}${j.description.length > 160 ? '…' : ''}</p>
+      <button onclick="go('detail', ${j.id})">View details</button></div>`).join('') || '<div class="card">No jobs found.</div>'}
+    <div class="pager"><button class="ghost" id="prev" ${data.page <= 1 ? 'disabled' : ''}>Prev</button>
+      <span class="meta" style="margin:0">Page ${data.page} / ${Math.max(data.pages, 1)}</span>
+      <button class="ghost" id="next" ${data.page >= data.pages ? 'disabled' : ''}>Next</button></div>`;
+  const run = () => { filters = { q: $('#q').value, location: $('#loc').value, type: $('#type').value, page: 1 }; views.jobs(); };
+  $('#search').onclick = run;
+  $('#q').onkeydown = (e) => e.key === 'Enter' && run();
+  $('#prev').onclick = () => { filters.page--; views.jobs(); };
+  $('#next').onclick = () => { filters.page++; views.jobs(); };
+};
+
+views.detail = async (id) => {
+  const [{ job, my_application: mine }] = await Promise.all([api('/jobs/' + id), ensureFields()]);
+  const u = state.user;
+  const asks = [...job.config.fields.map(fieldLabel), ...job.config.questions.map((q) => q.label)];
+  let action = '';
+  if (!u) action = `<button onclick="go('login')">Login to apply</button>`;
+  else if (u.role !== 'applicant') action = '<p class="meta">Recruiters cannot apply to jobs.</p>';
+  else if (mine && mine.status !== 'withdrawn')
+    action = `<p><span class="tag ${mine.status}">You applied: ${mine.status}</span></p>
+      ${mine.status !== 'rejected' ? `<button class="danger-o" onclick="withdraw(${mine.id}, 'detail', ${job.id})">Withdraw application</button>` : ''}`;
+  else action = `${mine ? '<p class="meta">You withdrew your earlier application.</p>' : ''}<button onclick="go('apply', ${job.id})">${mine ? 'Apply again' : 'Apply now'}</button>`;
+
+  $('#app').innerHTML = `${flashHtml()}<div class="card"><h2>${esc(job.title)}</h2>
+    <div class="meta">${esc(job.company)} • ${esc(job.location)}</div>
+    <span class="tag">${esc(job.job_type)}</span>${job.salary ? `<span class="tag">${esc(job.salary)}</span>` : ''}
+    <pre style="margin:14px 0">${esc(job.description)}</pre>
+    <p class="meta">${job.config.require_resume ? 'Resume required. ' : ''}${asks.length ? 'You will be asked for: ' + asks.map(esc).join(', ') + '.' : ''}</p>
+    ${action}</div><button class="ghost" onclick="go('jobs')">← Back</button>`;
+};
+
+// ---------- applicant: apply form (pre-filled, editable) ----------
+let draft = null; // keeps typed values while the resume is uploaded from the apply page
+
+views.apply = async (id) => {
+  const [{ job, my_application: mine }, { profile }] = await Promise.all([api('/jobs/' + id), api('/profile'), ensureFields()]);
+  if (mine && mine.status !== 'withdrawn') { flash('err', 'You have already applied to this job.'); return go('detail', id); }
+  const d = draft || { answers: {}, cover: '' }; draft = null;
+  const val = (key) => d.answers[key] || profile[key] || '';
+  const fields = job.config.fields.map((k) => state.fields.find((f) => f.key === k));
+
+  $('#app').innerHTML = `${flashHtml()}<h2>Apply: ${esc(job.title)}</h2><div class="meta">${esc(job.company)} • ${esc(job.location)}</div>
+    <div class="card" id="resumeCard"><h3>Resume</h3>
+      ${profile.resume_name
+        ? `<p style="margin:6px 0">📄 <b>${esc(profile.resume_name)}</b> <button class="ghost" id="viewR" style="margin-left:8px">View</button></p>`
+        : `<div class="msg ${job.config.require_resume ? 'warn' : ''}" style="margin:6px 0">${job.config.require_resume ? 'This job needs a resume. Upload a PDF below.' : 'No resume uploaded (optional for this job).'}</div>`}
+      <label>${profile.resume_name ? 'Upload a different resume' : 'Upload resume (PDF, max 2 MB)'} — empty details below get auto-filled</label>
+      <input type="file" id="rf" accept="application/pdf,.pdf">
+      <div id="rstatus" class="meta"></div></div>
+    <div class="card"><h3>Your details</h3>
+      <p class="meta">Applying as <b>${esc(profile.name)}</b> (${esc(profile.email)}).${fields.length ? ' Pre-filled from your profile and resume. Please check them and edit anything that is wrong.' : ''}</p>
+      <div class="grid2">${fields.map((f) => `<div style="${f.type === 'textarea' ? 'grid-column:1/-1' : ''}"><label>${esc(f.label)} *</label>${fieldInput(f, val(f.key), 'a_' + f.key)}</div>`).join('')}</div>
+      ${job.config.questions.map((q) => `<label>${esc(q.label)}${q.required ? ' *' : ' (optional)'}</label>${q.type === 'textarea'
+        ? `<textarea id="a_${q.id}">${esc(d.answers[q.id] || '')}</textarea>` : `<input id="a_${q.id}" value="${esc(d.answers[q.id] || '')}">`}`).join('')}
+      <label>Cover letter (optional)</label><textarea id="cover">${esc(d.cover)}</textarea>
+    </div>
+    <div class="card">
+      ${fields.length ? '<label class="chk"><input type="checkbox" id="saveProfile" checked> Also update my profile with these details</label>' : ''}
+      <label class="chk"><input type="checkbox" id="confirm"> I have checked that all the details above are correct</label>
+      <div class="actions"><button id="submit">Submit application</button><button class="ghost" onclick="go('detail', ${job.id})">Cancel</button></div>
+    </div>`;
+
+  const collect = () => {
+    const answers = {};
+    fields.forEach((f) => { answers[f.key] = $('#a_' + f.key).value; });
+    job.config.questions.forEach((q) => { answers[q.id] = $('#a_' + q.id).value; });
+    return { answers, cover: $('#cover').value };
+  };
+  if ($('#viewR')) $('#viewR').onclick = () => viewResume('/profile/resume');
+  $('#rf').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    $('#submit').disabled = true; $('#rf').disabled = true;
+    $('#rstatus').textContent = '⏳ Uploading and reading your resume… please wait, do not submit yet.';
+    let msg, bad = false;
+    try {
+      draft = collect();
+      const r = await uploadFile('/profile/resume', file);
+      msg = r.filled.length ? `Resume uploaded. Auto-filled: ${r.filled.map(fieldLabel).join(', ')}. Please check the details.` : 'Resume uploaded successfully.';
+    } catch (err) { msg = err.message; bad = true; }
+    await views.apply(id);
+    showPopup(msg, bad);
+  };
+  $('#submit').onclick = async () => {
+    if (job.config.require_resume && !profile.resume_name) {
+      $('#resumeCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return showPopup('This job needs your resume. Please upload your resume (PDF) first.', true);
+    }
+    if (!$('#confirm').checked) return showPopup('Please tick the box to confirm that your details are correct.', true);
+    const c = collect();
+    try {
+      await api(`/jobs/${id}/apply`, { method: 'POST', body: { answers: c.answers, cover_letter: c.cover, save_to_profile: !!($('#saveProfile') && $('#saveProfile').checked) } });
+      flash('ok', 'Application submitted! You can withdraw it anytime from My applications.');
+      await go('applied');
+      showPopup('Application submitted successfully!');
+    } catch (err) { showPopup(err.message, true); } // stay on the form so nothing typed is lost
+  };
+};
+
+async function withdraw(appId, back, arg) {
+  if (!confirm('Withdraw this application? The recruiter will no longer see it. You can apply again later.')) return;
+  try { await api(`/applications/${appId}/withdraw`, { method: 'POST' }); flash('ok', 'Application withdrawn'); }
+  catch (e) { flash('err', e.message); }
+  go(back, arg);
+}
+
+views.applied = async () => {
+  const { applications } = await api('/applications/mine');
+  $('#app').innerHTML = `${flashHtml()}<h2>My applications</h2>` +
+    (applications.map((a) => `<div class="card"><b>${esc(a.title)}</b>
+      <div class="meta">${esc(a.company)} • ${esc(a.location)} • applied ${esc(a.created_at.slice(0, 10))}</div>
+      <span class="tag ${a.status}">${a.status}</span>
+      ${a.status !== 'withdrawn' ? `<details><summary>View what I submitted</summary>${detailsList(a.answers)}
+        ${a.cover_letter ? `<p class="meta" style="margin-bottom:2px">Cover letter</p><pre>${esc(a.cover_letter)}</pre>` : ''}
+        ${a.resume_name ? `<p class="meta">Resume: ${esc(a.resume_name)}</p>` : ''}</details>` : ''}
+      <div class="actions">
+        <button class="ghost" onclick="go('detail', ${a.job_id})">View job</button>
+        ${a.resume_name && a.status !== 'withdrawn' ? `<button class="ghost" onclick="viewResume('/applications/${a.id}/resume')">View resume sent</button>` : ''}
+        ${a.status === 'pending' || a.status === 'shortlisted' ? `<button class="danger-o" onclick="withdraw(${a.id}, 'applied')">Withdraw</button>` : ''}
+        ${a.status === 'withdrawn' ? `<button onclick="go('apply', ${a.job_id})">Apply again</button>` : ''}
+      </div></div>`).join('') || '<div class="card">You have not applied to any job yet.</div>');
+};
+
+// ---------- recruiter ----------
+let qs = []; // custom questions being built on the "post job" page
+
+function renderQs() {
+  $('#qs').innerHTML = qs.map((q, i) => `<div class="row qrow">
+    <input data-i="${i}" data-k="label" placeholder="e.g. Why do you want this role?" value="${esc(q.label)}" style="flex:3 1 220px">
+    <select data-i="${i}" data-k="type"><option value="text" ${q.type === 'text' ? 'selected' : ''}>Short answer</option><option value="textarea" ${q.type === 'textarea' ? 'selected' : ''}>Long answer</option></select>
+    <label class="chk"><input type="checkbox" data-i="${i}" data-k="required" ${q.required ? 'checked' : ''}> Required</label>
+    <button class="danger-o" data-del="${i}">✕</button></div>`).join('');
+}
+
+views.post = async () => {
+  await ensureFields();
+  qs = [];
+  const preset = ['phone', 'college', 'graduation_year', 'skills'];
+  $('#app').innerHTML = `<div class="card"><div id="msgbox">${flashHtml()}</div><h2>Post a job</h2>
+    <label>Title</label><input id="title"><label>Company</label><input id="company">
+    <div class="row"><div><label>Location</label><input id="location"></div>
+    <div><label>Type</label><select id="job_type">${TYPES.map((t) => `<option>${t}</option>`).join('')}</select></div>
+    <div><label>Salary (optional)</label><input id="salary" placeholder="e.g. ₹6-8 LPA"></div></div>
+    <label>Description</label><textarea id="description"></textarea>
+
+    <h3 style="margin-top:20px">What do you want from applicants?</h3>
+    <p class="meta">Applicants see these pre-filled from their profile/resume and can edit them before applying.</p>
+    <label class="chk"><input type="checkbox" id="require_resume" checked> Resume (PDF) required</label>
+    <div class="grid2">${state.fields.map((f) => `<label class="chk"><input type="checkbox" class="fchk" value="${f.key}" ${preset.includes(f.key) ? 'checked' : ''}> ${esc(f.label)}</label>`).join('')}</div>
+    <h3 style="margin-top:16px">Your own questions (optional)</h3>
+    <div id="qs"></div>
+    <button class="ghost" id="addq" type="button">+ Add question</button>
+    <p><button id="go">Publish job</button></p></div>`;
+  $('#addq').onclick = () => { if (qs.length < 10) { qs.push({ label: '', type: 'text', required: true }); renderQs(); } };
+  $('#qs').addEventListener('input', (e) => {
+    const t = e.target; if (t.dataset.i === undefined) return;
+    qs[t.dataset.i][t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value;
+  });
+  $('#qs').addEventListener('click', (e) => {
+    if (e.target.dataset.del !== undefined) { qs.splice(+e.target.dataset.del, 1); renderQs(); }
+  });
+  $('#go').onclick = async () => {
+    try {
+      const body = Object.fromEntries(['title', 'company', 'location', 'job_type', 'salary', 'description'].map((k) => [k, $('#' + k).value]));
+      body.fields = [...document.querySelectorAll('.fchk:checked')].map((c) => c.value);
+      body.questions = qs;
+      body.require_resume = $('#require_resume').checked;
+      await api('/jobs', { method: 'POST', body }); flash('ok', 'Job published!'); go('dashboard');
+    } catch (e) { $('#msgbox').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; window.scrollTo(0, 0); }
+  };
+};
+
+views.dashboard = async () => {
+  const { jobs } = await api('/jobs/mine');
+  $('#app').innerHTML = `${flashHtml()}<h2>My job posts</h2>` +
+    (jobs.map((j) => `<div class="card"><b>${esc(j.title)}</b>
+      <div class="meta">${esc(j.company)} • ${esc(j.location)} • ${j.applicants} applicant(s)</div>
+      <button onclick="go('applicants', ${j.id})">View applicants</button>
+      <button class="danger" onclick="removeJob(${j.id})">Delete</button></div>`).join('') || '<div class="card">No jobs posted yet.</div>');
+};
+async function removeJob(id) {
+  if (!confirm('Delete this job and its applications?')) return;
+  try { await api('/jobs/' + id, { method: 'DELETE' }); flash('ok', 'Job deleted'); } catch (e) { flash('err', e.message); }
+  go('dashboard');
+}
+
+views.applicants = async (id) => {
+  const { job, applications } = await api(`/jobs/${id}/applications`);
+  $('#app').innerHTML = `${flashHtml()}<h2>Applicants: ${esc(job.title)}</h2>` +
+    (applications.map((a) => `<div class="card"><b>${esc(a.name)}</b> <span class="meta">${esc(a.email)}</span>
+      <span class="tag ${a.status}">${a.status}</span>
+      ${detailsList(a.answers)}
+      ${a.cover_letter ? `<p class="meta" style="margin-bottom:2px">Cover letter</p><pre>${esc(a.cover_letter)}</pre>` : ''}
+      <div class="actions">
+        ${a.resume_name ? `<button class="ghost" onclick="viewResume('/applications/${a.id}/resume')">View resume</button>` : '<span class="meta">No resume attached</span>'}
+        <button onclick="setStatus(${a.id}, 'shortlisted', ${id})">Shortlist</button>
+        <button class="danger" onclick="setStatus(${a.id}, 'rejected', ${id})">Reject</button></div></div>`).join('') || '<div class="card">No applicants yet.</div>') +
+    `<button class="ghost" onclick="go('dashboard')">← Back</button>`;
+};
+async function setStatus(appId, status, jobId) {
+  try { await api('/applications/' + appId, { method: 'PATCH', body: { status } }); } catch (e) { flash('err', e.message); }
+  go('applicants', jobId);
+}
+
+go('jobs');
+</script>
+</body>
+</html>
