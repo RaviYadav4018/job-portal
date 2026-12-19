@@ -1,0 +1,22 @@
+{
+  "name": "job-portal",
+  "version": "1.0.0",
+  "description": "Full stack job portal: recruiters post jobs, applicants search and apply. Node.js, Express, SQLite, JWT.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.5.0",
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.5.0",
+    "pdf-parse": "^1.1.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
