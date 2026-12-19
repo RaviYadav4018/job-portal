@@ -32,7 +32,7 @@ A full stack job portal where **recruiters** post jobs and review applicants, an
 ## Run locally
 
 ```bash
-git clone https://github.com/<your-username>/job-portal.git
+git clone https://github.com/RaviYadav4018/job-portal.git
 cd job-portal
 npm install
 npm start
